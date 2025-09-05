@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Digital Marketing QA Checklist</title>
+<!-- Checklist follows 2024 Google Ads, GA4, GTM best practices; see README for references. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  body {
+    font-family: 'Roboto', sans-serif;
+    margin: 0;
+    min-height: 100vh;
+    background: linear-gradient(120deg, #6a11cb, #2575fc);
+    color: #333;
+  }
+  header {
+    padding: 20px;
+    text-align: center;
+    color: #fff;
+  }
+  .container {
+    max-width: 1200px;
+    margin: 20px auto;
+    background: rgba(255,255,255,0.95);
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .controls input, .controls select, .controls button {
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 14px;
+  }
+  #progress {
+    margin: 10px 0;
+  }
+  #progressBarContainer {
+    background: #ddd;
+    height: 20px;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  #progressBar {
+    height: 100%;
+    width: 0;
+    background: #6a11cb;
+    transition: width 0.3s ease;
+  }
+  .section-title {
+    margin-top: 30px;
+    color: #2575fc;
+  }
+  .check-item {
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    border-bottom: 1px solid #eee;
+    transition: background 0.3s ease;
+  }
+  .check-item.completed {
+    background: #e0ffe0;
+  }
+  .check-item[data-priority="high"] {border-left: 4px solid #6a11cb; padding-left: 6px;}
+  .check-item[data-priority="medium"] {border-left: 4px solid #2575fc; padding-left: 6px;}
+  .check-item[data-priority="low"] {border-left: 4px solid #9aa0a6; padding-left: 6px;}
+  .check-item label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .check-item textarea {
+    margin-top: 5px;
+    width: 100%;
+    height: 40px;
+    resize: vertical;
+  }
+  #collabModal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.6);
+    display: none;
+    justify-content: center;
+    align-items: center;
+  }
+  #collabContent {
+    background: #fff;
+    padding: 20px;
+    max-width: 500px;
+    width: 100%;
+    border-radius: 8px;
+  }
+  #collabContent h2 { margin-top: 0; }
+  #activityFeed {
+    max-height: 200px;
+    overflow-y: auto;
+    border: 1px solid #ddd;
+    padding: 10px;
+    margin-bottom: 10px;
+    background: #f9f9f9;
+  }
+  .feed-entry {
+    border-bottom: 1px solid #eee;
+    padding: 5px 0;
+  }
+  .fade-in {
+    animation: fadeIn 0.5s ease;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  button:focus, input:focus, select:focus, textarea:focus {
+    outline: 2px solid #2575fc;
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fade-in { animation: none; }
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Digital Marketing QA Checklist</h1>
+</header>
+<div class="container">
+  <div class="controls">
+    <input type="text" id="search" placeholder="Search...">
+    <select id="sectionFilter">
+      <option value="all">All Sections</option>
+    </select>
+    <select id="statusFilter">
+      <option value="all">All Statuses</option>
+      <option value="completed">Completed</option>
+      <option value="pending">Pending</option>
+    </select>
+    <button id="exportBtn">Export PDF</button>
+    <button id="collabBtn">Team Collaboration</button>
+    <button id="clearBtn">Clear Saved Data</button>
+  </div>
+  <div id="progress">
+    <span id="progressText" aria-live="polite">0/0 Completed</span>
+    <div id="progressBarContainer" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progressBar"></div></div>
+  </div>
+  <div id="checklist"></div>
+</div>
+
+<!-- Collaboration Modal -->
+<div id="collabModal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div id="collabContent">
+    <h2>Team Activity</h2>
+    <div id="activityFeed" role="log" aria-live="polite"></div>
+    <input type="text" id="collabName" placeholder="Your name">
+    <textarea id="collabMessage" placeholder="Update..." style="width:100%; height:60px;"></textarea>
+    <button id="postUpdate">Post Update</button>
+    <button id="closeCollab">Close</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+// resilient local storage helpers
+const safeStorage = {
+  load(key, fallback){
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch(e){
+      console.warn('Storage load failed', e);
+      alert('Saved data could not be loaded.');
+      return fallback;
+    }
+  },
+  save(key, value){
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch(e){
+      console.warn('Storage save failed', e);
+      alert('Unable to save data to browser storage.');
+    }
+  },
+  remove(key){
+    try { localStorage.removeItem(key); } catch(e){ console.warn('Storage remove failed', e); }
+  }
+};
+
+const checklistData = [
+  { id: 'A1', section: 'Pre-Flight', text: 'Admin access confirmed for: Google Ads, GA4, GTM, Website CMS, Google Business Profile (GBP), Google Merchant Center (if e-com), Social Business Managers (Meta/TikTok/Pinterest/LinkedIn).', priority: 'high' },
+  { id: 'A2', section: 'Pre-Flight', text: 'Billing set up: payments profile, payment method, currency, time zone, billing alerts.', priority: 'high' },
+  { id: 'A3', section: 'Pre-Flight', text: 'Advertiser Verification ready with legal business docs and domain proof.', priority: 'high' },
+  { id: 'A4', section: 'Pre-Flight', text: 'Auto-tagging enabled in Google Ads account settings.', priority: 'high' },
+  { id: 'A5', section: 'Pre-Flight', text: 'Internal Account Log created (IDs, admins, billing mode, verification status, linked properties, launch date).', priority: 'high' },
+
+  { id: 'B1', section: 'Website Readiness', text: 'Site live, HTTPS enforced, no console errors on key pages.', priority: 'high' },
+  { id: 'B2', section: 'Website Readiness', text: 'CMS admin access confirmed.', priority: 'medium' },
+  { id: 'B3', section: 'Website Readiness', text: 'Consent plan documented (CMP/banner and data flows).', priority: 'high' },
+
+  { id: 'C1', section: 'GTM & GA4', text: 'GTM container created.', priority: 'high' },
+  { id: 'C2', section: 'GTM & GA4', text: 'Container snippets installed in CMS.', priority: 'high' },
+  { id: 'C3', section: 'GTM & GA4', text: 'Container previewed/debugged and published with clear version name.', priority: 'high' },
+  { id: 'C4', section: 'GTM & GA4', text: 'GA4 property created and Measurement ID noted.', priority: 'high' },
+  { id: 'C5', section: 'GTM & GA4', text: 'GA4 Configuration tag deployed via GTM to all pages.', priority: 'high' },
+  { id: 'C6', section: 'GTM & GA4', text: 'GA4 Realtime shows traffic.', priority: 'high' },
+  { id: 'C7', section: 'GTM & GA4', text: 'Consent Mode v2 implemented and tested.', priority: 'high' },
+  { id: 'C8', section: 'GTM & GA4', text: 'Conversion Linker tag present if needed.', priority: 'medium' },
+  { id: 'C9', section: 'GTM & GA4', text: 'Enhanced Conversions enabled and verified.', priority: 'medium' },
+
+  { id: 'D1', section: 'Linked Accounts', text: 'GA4 & Firebase linked to Google Ads.', priority: 'high' },
+  { id: 'D2', section: 'Linked Accounts', text: 'Business Profile linked for location assets.', priority: 'medium' },
+  { id: 'D3', section: 'Linked Accounts', text: 'Search Console linked.', priority: 'medium' },
+  { id: 'D4', section: 'Linked Accounts', text: 'YouTube linked (if applicable).', priority: 'medium' },
+  { id: 'D5', section: 'Linked Accounts', text: 'Call tracking integration linked.', priority: 'medium' },
+
+  { id: 'E1', section: 'Conversion Setup', text: 'Import GA4 conversions and mark Primary/Secondary.', priority: 'high' },
+  { id: 'E2', section: 'Conversion Setup', text: 'Attribution model set to Data-Driven.', priority: 'high' },
+  { id: 'E3', section: 'Conversion Setup', text: 'Click-through window configured.', priority: 'medium' },
+  { id: 'E4', section: 'Conversion Setup', text: 'Enhanced Conversions enabled where available.', priority: 'medium' },
+  { id: 'E5', section: 'Conversion Setup', text: 'Purchase conversions count Every with revenue value.', priority: 'high' },
+  { id: 'E6', section: 'Conversion Setup', text: 'Lead conversions count One with standard value.', priority: 'high' },
+  { id: 'E7', section: 'Conversion Setup', text: 'Call conversions count One with minimum length specified.', priority: 'high' },
+
+  { id: 'F1', section: 'E-commerce', text: 'Google Merchant Center created and site verified.', priority: 'high' },
+  { id: 'F2', section: 'E-commerce', text: 'Primary product feed added.', priority: 'high' },
+  { id: 'F3', section: 'E-commerce', text: 'Product disapprovals resolved.', priority: 'high' },
+  { id: 'F4', section: 'E-commerce', text: 'Shipping/returns/tax policies configured; structured data valid.', priority: 'medium' },
+
+  { id: 'G1', section: 'Social Pixels', text: 'Business Manager admin access confirmed.', priority: 'high' },
+  { id: 'G2', section: 'Social Pixels', text: 'Base pixel installed via GTM on all pages.', priority: 'high' },
+  { id: 'G3', section: 'Social Pixels', text: 'Key events mapped (ViewContent, AddToCart, etc.).', priority: 'high' },
+  { id: 'G4', section: 'Social Pixels', text: 'Events verified with platform tools.', priority: 'high' },
+  { id: 'G5', section: 'Social Pixels', text: 'Server-side/CAPI plan documented.', priority: 'medium' },
+
+  { id: 'H1', section: 'Search Campaigns', text: 'Campaign naming uses standard format.', priority: 'medium' },
+  { id: 'H2', section: 'Search Campaigns', text: 'Separate Brand vs Non-Brand campaigns.', priority: 'medium' },
+  { id: 'H3', section: 'Search Campaigns', text: 'Ad groups tightly themed (1-3 each).', priority: 'medium' },
+  { id: 'H4', section: 'Search Campaigns', text: 'Campaign objectives align with primary conversions.', priority: 'high' },
+  { id: 'H5', section: 'Search Campaigns', text: 'Networks set correctly (Search only).', priority: 'high' },
+  { id: 'H6', section: 'Search Campaigns', text: 'Locations targeted precisely with exclusions.', priority: 'high' },
+  { id: 'H7', section: 'Search Campaigns', text: 'Languages set appropriately.', priority: 'medium' },
+  { id: 'H8', section: 'Search Campaigns', text: 'Ad rotation set to Optimize.', priority: 'low' },
+  { id: 'H9', section: 'Search Campaigns', text: 'Budget sized to goals and phased bidding strategy.', priority: 'high' },
+  { id: 'H10', section: 'Search Campaigns', text: 'Start with Exact/Phrase keywords; add negatives.', priority: 'high' },
+  { id: 'H11', section: 'Search Campaigns', text: 'Responsive Search Ads created with sufficient assets.', priority: 'high' },
+  { id: 'H12', section: 'Search Campaigns', text: 'Add sitelinks, callouts, snippets, and other assets.', priority: 'medium' },
+  { id: 'H13', section: 'Search Campaigns', text: 'UTM parameters set via Final URL suffix.', priority: 'high' },
+  { id: 'H14', section: 'Search Campaigns', text: 'Tracking template avoids cross-domain redirects.', priority: 'medium' },
+  { id: 'H15', section: 'Search Campaigns', text: 'Call reporting on with conversion settings.', priority: 'medium' },
+
+  { id: 'I1', section: 'Post-Launch QA', text: 'Day 1-3: pacing, geo/device mix, conversions firing.', priority: 'high' },
+  { id: 'I2', section: 'Post-Launch QA', text: 'Week 1: negatives, RSA tuning, Ad Strength review.', priority: 'medium' },
+  { id: 'I3', section: 'Post-Launch QA', text: 'Week 2+: test Broad + Smart Bidding when volume allows.', priority: 'medium' },
+  { id: 'I4', section: 'Post-Launch QA', text: 'Monthly: refresh assets and re-audit consent.', priority: 'low' },
+
+  { id: 'J1', section: 'Red Flags', text: 'Check for double counting of conversions.', priority: 'high' },
+  { id: 'J2', section: 'Red Flags', text: 'Investigate clicks vs sessions gaps.', priority: 'medium' },
+  { id: 'J3', section: 'Red Flags', text: 'Validate triggers if no conversions.', priority: 'high' },
+  { id: 'J4', section: 'Red Flags', text: 'Resolve policy disapprovals promptly.', priority: 'high' },
+
+  { id: 'K1', section: 'Final Sign-Off', text: 'All QA gate items checked.', priority: 'high' },
+  { id: 'K2', section: 'Final Sign-Off', text: 'Team lead approval recorded.', priority: 'high' },
+  { id: 'K3', section: 'Final Sign-Off', text: 'Client notified with go-live schedule.', priority: 'medium' }
+];
+
+const checklistContainer = document.getElementById('checklist');
+const sectionFilter = document.getElementById('sectionFilter');
+const statusFilter = document.getElementById('statusFilter');
+const searchInput = document.getElementById('search');
+const progressText = document.getElementById('progressText');
+const progressBar = document.getElementById('progressBar');
+const progressBarContainer = document.getElementById('progressBarContainer');
+
+function init(){
+  const saved = safeStorage.load('qaChecklist', {});
+  const sections = new Set();
+  checklistData.forEach(item=>{ sections.add(item.section); });
+  sections.forEach(sec=>{
+    const opt = document.createElement('option');
+    opt.value = sec; opt.textContent = sec; sectionFilter.appendChild(opt);
+  });
+
+  checklistData.forEach(item=>{
+    const wrapper = document.createElement('div');
+    wrapper.className = 'check-item fade-in';
+    wrapper.dataset.section = item.section;
+    wrapper.dataset.priority = item.priority;
+    wrapper.id = item.id;
+
+    const label = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type='checkbox';
+    cb.checked = saved[item.id]?.checked || false;
+    cb.addEventListener('change',()=>{saveState(item.id);updateProgress();});
+    label.appendChild(cb);
+    label.appendChild(document.createTextNode(item.text));
+    wrapper.appendChild(label);
+
+    const note = document.createElement('textarea');
+    note.placeholder = 'Notes...';
+    note.value = saved[item.id]?.note || '';
+    note.addEventListener('input', ()=>{saveState(item.id);});
+    wrapper.appendChild(note);
+
+    checklistContainer.appendChild(wrapper);
+    if(cb.checked) wrapper.classList.add('completed');
+    cb.addEventListener('change',()=>{
+      wrapper.classList.toggle('completed', cb.checked);
+    });
+  });
+  updateProgress();
+  applyFilters();
+}
+
+function saveState(id){
+  const data = safeStorage.load('qaChecklist', {});
+  const item = document.getElementById(id);
+  data[id] = {
+    checked: item.querySelector('input').checked,
+    note: item.querySelector('textarea').value
+  };
+  safeStorage.save('qaChecklist', data);
+}
+
+function clearData(){
+  if(confirm('Clear all saved progress and activity?')){
+    safeStorage.remove('qaChecklist');
+    safeStorage.remove('qaActivity');
+    location.reload();
+  }
+}
+
+document.getElementById('clearBtn').addEventListener('click', clearData);
+
+function updateProgress(){
+  const items = document.querySelectorAll('.check-item');
+  const completed = document.querySelectorAll('.check-item input:checked').length;
+  const percent = (completed/items.length)*100;
+  progressText.textContent = `${completed}/${items.length} Completed`;
+  progressBar.style.width = `${percent}%`;
+  progressBarContainer.setAttribute('aria-valuenow', percent.toFixed(0));
+  const pendingHigh = Array.from(document.querySelectorAll('.check-item'))
+    .filter(it=>it.dataset.priority==='high' && !it.querySelector('input').checked);
+  progressText.style.color = pendingHigh.length>0 ? '#d00' : '#000';
+}
+
+function applyFilters(){
+  const search = searchInput.value.toLowerCase();
+  const section = sectionFilter.value;
+  const status = statusFilter.value;
+  document.querySelectorAll('.check-item').forEach(item=>{
+    const text = item.textContent.toLowerCase();
+    const matchesSearch = text.includes(search);
+    const matchesSection = section === 'all' || item.dataset.section === section;
+    const isCompleted = item.querySelector('input').checked;
+    const matchesStatus = status === 'all' || (status === 'completed' && isCompleted) || (status==='pending' && !isCompleted);
+    item.style.display = (matchesSearch && matchesSection && matchesStatus) ? 'block' : 'none';
+  });
+}
+
+searchInput.addEventListener('input', applyFilters);
+sectionFilter.addEventListener('change', applyFilters);
+statusFilter.addEventListener('change', applyFilters);
+
+// Collaboration
+const collabModal = document.getElementById('collabModal');
+document.getElementById('collabBtn').addEventListener('click', ()=>{
+  collabModal.style.display='flex';
+  collabModal.setAttribute('aria-hidden','false');
+  loadActivity();
+});
+document.getElementById('closeCollab').addEventListener('click', ()=>{
+  collabModal.style.display='none';
+  collabModal.setAttribute('aria-hidden','true');
+});
+
+function loadActivity(){
+  const feed = document.getElementById('activityFeed');
+  feed.innerHTML='';
+  const data = safeStorage.load('qaActivity', []);
+  data.forEach(entry=>{
+    const div=document.createElement('div');
+    div.className='feed-entry';
+    div.textContent=`${entry.time} - ${entry.name}: ${entry.msg}`;
+    feed.appendChild(div);
+  });
+}
+
+document.getElementById('postUpdate').addEventListener('click',()=>{
+  const name = document.getElementById('collabName').value || 'Anon';
+  const msg = document.getElementById('collabMessage').value;
+  if(!msg.trim()) return;
+  const data = safeStorage.load('qaActivity', []);
+  const time = new Date().toLocaleString();
+  data.push({name,msg,time});
+  safeStorage.save('qaActivity', data);
+  document.getElementById('collabMessage').value='';
+  loadActivity();
+});
+
+// PDF Export
+async function exportPDF(){
+  const element = document.querySelector('.container');
+  const canvas = await html2canvas(element,{scale:2});
+  const imgData = canvas.toDataURL('image/png');
+  const pdf = new jspdf.jsPDF('p','pt','a4');
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const imgHeight = canvas.height * pageWidth / canvas.width;
+  let heightLeft = imgHeight;
+  let position = 0;
+
+  pdf.addImage(imgData,'PNG',0,position,pageWidth,imgHeight);
+  heightLeft -= pageHeight;
+
+  while(heightLeft > 0){
+    position -= pageHeight;
+    pdf.addPage();
+    pdf.addImage(imgData,'PNG',0,position,pageWidth,imgHeight);
+    heightLeft -= pageHeight;
+  }
+
+  pdf.save('digital-marketing-qa-checklist.pdf');
+}
+
+document.getElementById('exportBtn').addEventListener('click', exportPDF);
+
+init();
+</script>
+</body>
+</html>
